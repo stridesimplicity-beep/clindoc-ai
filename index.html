@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClinDoc AI — Clinical Trial Document Automation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+  <script src="https://unpkg.com/docx@9.1.1/build/index.umd.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%;background:#E8ECF1;font-family:'DM Sans',-apple-system,BlinkMacSystemFont,sans-serif}
+
+    :root{
+      --bg:#FAFBFC;--bg-deep:#F1F3F6;--bg-card:#FFF;
+      --sidebar:#0F1A2E;--sidebar-hover:#1A2740;--sidebar-active:#243350;
+      --accent:#2563EB;--accent-soft:#EFF4FF;--accent-text:#1D4ED8;
+      --text:#111827;--text-sec:#4B5563;--text-muted:#9CA3AF;
+      --border:#E5E7EB;--border-lt:#F0F1F3;
+      --success:#059669;--danger:#DC2626;--danger-bg:#FEF2F2;
+      --warn-bg:#FFFBEB;--warn-border:#FDE68A;--warn-text:#92400E;
+      --r:10px;--rs:6px;
+      --shadow:0 1px 2px rgba(0,0,0,0.04);
+      --tr:0.2s cubic-bezier(0.4,0,0.2,1);
+      --font:'DM Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+      --mono:'JetBrains Mono',monospace;
+    }
+
+    .app{display:flex;height:100vh;max-height:100vh;overflow:hidden;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+
+    /* Sidebar */
+    .sidebar{width:240px;min-width:240px;background:var(--sidebar);padding:20px 12px 16px;display:flex;flex-direction:column;gap:2px}
+    .sidebar-logo{padding:4px 12px 20px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08)}
+    .sidebar-logo-name{font-size:15px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px}
+    .sidebar-logo-name::before{content:'';width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#3B82F6,#1D4ED8);flex-shrink:0}
+    .sidebar-logo-sub{font-size:11.5px;color:rgba(255,255,255,0.4);margin-top:3px;padding-left:30px}
+    .sidebar-label{font-size:10.5px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.08em;font-weight:600;padding:12px 12px 6px}
+    .nav-btn{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;border:none;background:transparent;color:rgba(255,255,255,0.55);font-size:13px;cursor:pointer;width:100%;text-align:left;transition:all var(--tr);font-family:var(--font)}
+    .nav-btn:hover{background:var(--sidebar-hover);color:rgba(255,255,255,0.85)}
+    .nav-btn.active{background:var(--sidebar-active);color:#fff;font-weight:500}
+    .nav-icon{width:18px;height:18px;display:flex;align-items:center;justify-content:center;opacity:0.7;flex-shrink:0}
+    .nav-btn.active .nav-icon{opacity:1}
+    .sidebar-footer{margin-top:auto;padding:12px;border-top:1px solid rgba(255,255,255,0.08)}
+    .sidebar-footer-text{font-size:11px;color:rgba(255,255,255,0.3);display:flex;align-items:center;gap:6px}
+    .sidebar-footer-dot{width:7px;height:7px;border-radius:50%;background:#34D399;flex-shrink:0}
+
+    /* Main */
+    .main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+    .topbar{padding:18px 28px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg-card)}
+    .topbar-title{font-size:16px;font-weight:600;letter-spacing:-0.01em}
+    .topbar-sub{font-size:12.5px;color:var(--text-muted);margin-top:2px}
+    .badge{font-size:11px;padding:3px 10px;border-radius:20px;background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+    .content{flex:1;padding:24px 28px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+    .content::-webkit-scrollbar{width:5px}
+    .content::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}
+    .panel{display:none}.panel.active{display:flex;flex-direction:column;gap:16px}
+    .card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:20px 22px;box-shadow:var(--shadow)}
+    .section-title{font-size:13px;font-weight:600;margin-bottom:14px}
+    .field-label{font-size:12px;color:var(--text-sec);margin-bottom:6px;display:block;font-weight:500}
+    .field-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    select,input,textarea{width:100%;font-size:13px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg-card);color:var(--text);font-family:var(--font);outline:none;transition:border-color var(--tr),box-shadow var(--tr)}
+    select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,0.1)}
+    ::placeholder{color:var(--text-muted)}
+    textarea{resize:vertical;min-height:76px}
+
+    /* Doc cards */
+    .doc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .doc-card{border:1px solid var(--border);border-radius:var(--rs);padding:14px 16px;cursor:pointer;transition:all var(--tr);background:var(--bg-card);position:relative}
+    .doc-card:hover{border-color:#CBD5E1;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+    .doc-card.selected{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 3px rgba(37,99,235,0.08)}
+    .doc-card.selected::after{content:'✓';position:absolute;top:8px;right:10px;font-size:11px;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--accent);color:#fff;font-weight:600}
+    .doc-icon{font-size:20px;margin-bottom:6px}
+    .doc-card-name{font-size:13px;font-weight:600}
+    .doc-card-desc{font-size:11.5px;color:var(--text-muted);margin-top:2px}
+
+    /* Buttons */
+    .generate-btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 24px;border-radius:var(--rs);border:none;background:var(--accent);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;width:100%;transition:all var(--tr);font-family:var(--font)}
+    .generate-btn:hover{background:#1D4ED8;box-shadow:0 2px 8px rgba(37,99,235,0.3)}
+    .generate-btn:disabled{opacity:0.45;cursor:not-allowed;box-shadow:none}
+    .action-btn{padding:6px 14px;border-radius:var(--rs);border:1px solid var(--border);background:var(--bg-card);color:var(--text-sec);font-size:12px;font-weight:500;cursor:pointer;font-family:var(--font);transition:all var(--tr)}
+    .action-btn:hover{background:var(--bg-deep);border-color:#CBD5E1}
+    .action-btn:disabled{opacity:0.45;cursor:not-allowed}
+    .action-btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+    .action-btn.primary:hover{background:#1D4ED8}
+
+    /* Output */
+    .output-box{background:var(--bg-deep);border:1px solid var(--border-lt);border-radius:var(--rs);padding:18px 20px;font-size:13px;line-height:1.75;min-height:140px;white-space:pre-wrap}
+
+    /* Stats */
+    .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .stat{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--r);padding:18px 16px;text-align:center;box-shadow:var(--shadow)}
+    .stat-num{font-size:26px;font-weight:600;letter-spacing:-0.02em}
+    .stat-lbl{font-size:11.5px;color:var(--text-muted);margin-top:4px;font-weight:500}
+
+    /* History items */
+    .history-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-lt)}
+    .history-item:last-child{border-bottom:none}
+    .history-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;opacity:0.6}
+
+    /* Upload */
+    .upload-zone{border:2px dashed var(--border);border-radius:var(--r);padding:28px 20px;text-align:center;cursor:pointer;transition:all var(--tr);background:var(--bg)}
+    .upload-zone:hover,.upload-zone.drag-over{border-color:var(--accent);background:var(--accent-soft)}
+    .uploaded-file{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--rs);background:var(--bg);margin-top:8px}
+    .uploaded-file-remove{border:none;background:none;color:var(--text-muted);cursor:pointer;font-size:16px;padding:2px 6px;border-radius:4px}
+    .uploaded-file-remove:hover{color:var(--danger);background:var(--danger-bg)}
+
+    /* Pricing */
+    .pricing-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+    .pricing-card{border:1px solid var(--border);border-radius:var(--r);padding:16px;text-align:center}
+    .pricing-card.featured{border:2px solid var(--accent);background:var(--accent-soft)}
+
+    /* Settings */
+    .setting-row{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border-lt)}
+    .setting-row:last-child{border-bottom:none}
+    .toggle{position:relative;width:40px;height:22px;border-radius:11px;background:var(--border);cursor:pointer;border:none;flex-shrink:0;transition:background var(--tr)}
+    .toggle.on{background:var(--accent)}
+    .toggle::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform var(--tr);box-shadow:0 1px 3px rgba(0,0,0,0.15)}
+    .toggle.on::after{transform:translateX(18px)}
+
+    /* Error */
+    .error-box{background:var(--danger-bg);border:1px solid #FCA5A5;border-radius:var(--rs);padding:12px 16px;font-size:12.5px;color:var(--danger);font-weight:500}
+
+    /* Spinner */
+    .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,0.3);border-top:2px solid #fff;border-radius:50%;animation:spin 0.6s linear infinite}
+    .spinner-dark{border-color:var(--border);border-top-color:var(--accent);width:12px;height:12px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+    .card,.stat{animation:fadeIn 0.3s ease-out both}
+    .card:nth-child(2){animation-delay:0.05s}
+    .card:nth-child(3){animation-delay:0.1s}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <div class="sidebar-logo-name">ClinDoc AI</div>
+      <div class="sidebar-logo-sub">Document automation</div>
+    </div>
+    <div class="sidebar-label">Workspace</div>
+    <button class="nav-btn active" onclick="showPanel('generate',this)">
+      <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg></span>Generate doc
+    </button>
+    <button class="nav-btn" onclick="showPanel('templates',this)">
+      <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>Templates
+    </button>
+    <button class="nav-btn" onclick="showPanel('history',this)">
+      <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3" stroke-linecap="round"/></svg></span>History
+    </button>
+    <button class="nav-btn" onclick="showPanel('dashboard',this)">
+      <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 12h4v8H3zM10 8h4v12h-4zM17 4h4v16h-4z" stroke-linejoin="round"/></svg></span>Dashboard
+    </button>
+    <button class="nav-btn" onclick="showPanel('settings',this)">
+      <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>Settings
+    </button>
+    <div class="sidebar-footer">
+      <div class="sidebar-footer-text"><span class="sidebar-footer-dot"></span>API connected</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <div><div class="topbar-title" id="panel-title">Generate document</div><div class="topbar-sub" id="panel-sub">Fill in trial details and let AI draft your document</div></div>
+      <span class="badge">Beta</span>
+    </div>
+    <div class="content">
+
+      <!-- Generate -->
+      <div class="panel active" id="panel-generate">
+        <div class="card">
+          <div class="section-title">Document type</div>
+          <div class="doc-grid">
+            <div class="doc-card selected" data-type="Informed Consent Form (ICF)" onclick="selectDoc(this)"><div class="doc-icon">📋</div><div class="doc-card-name">Informed consent</div><div class="doc-card-desc">ICF for participants</div></div>
+            <div class="doc-card" data-type="Standard Operating Procedure (SOP)" onclick="selectDoc(this)"><div class="doc-icon">📘</div><div class="doc-card-name">SOP</div><div class="doc-card-desc">Site procedure doc</div></div>
+            <div class="doc-card" data-type="Adverse Event Report" onclick="selectDoc(this)"><div class="doc-icon">⚠️</div><div class="doc-card-name">Adverse event report</div><div class="doc-card-desc">AE/SAE narrative</div></div>
+            <div class="doc-card" data-type="Protocol Synopsis" onclick="selectDoc(this)"><div class="doc-icon">🔬</div><div class="doc-card-name">Protocol synopsis</div><div class="doc-card-desc">Study summary</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-title">Trial details</div>
+          <div class="field-row">
+            <div><label class="field-label">Trial name / ID</label><input type="text" id="trial-name" placeholder="e.g. CARDIO-2025-001"/></div>
+            <div><label class="field-label">Phase</label><select id="trial-phase"><option>Phase I</option><option>Phase II</option><option selected>Phase III</option><option>Phase IV</option><option>Observational</option></select></div>
+          </div>
+          <div style="margin-top:12px"><label class="field-label">Indication / therapeutic area</label><input type="text" id="indication" placeholder="e.g. Type 2 diabetes, cardiovascular disease"/></div>
+          <div style="margin-top:12px"><label class="field-label">Investigational product</label><input type="text" id="product" placeholder="e.g. XYZ-101, 10mg oral tablet"/></div>
+          <div style="margin-top:12px"><label class="field-label">Key procedures / notes <span style="color:var(--text-muted);font-weight:400">(optional)</span></label><textarea id="notes" placeholder="e.g. Randomized, double-blind, placebo-controlled. 24-week treatment period."></textarea></div>
+        </div>
+        <button class="generate-btn" id="gen-btn" onclick="generateDoc()"><span id="btn-label">Generate document</span></button>
+        <div id="error-msg" style="display:none"></div>
+        <div class="card" id="output-card" style="display:none">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <div class="section-title" style="margin:0" id="output-title">Generated document</div>
+            <div style="display:flex;gap:8px">
+              <button class="action-btn" onclick="copyOutput()">Copy</button>
+              <button class="action-btn" id="refine-btn" onclick="refineOutput()">Refine</button>
+              <button class="action-btn primary" id="download-btn" onclick="downloadWord()">↓ Word</button>
+            </div>
+          </div>
+          <div class="output-box" id="output-box"></div>
+        </div>
+      </div>
+
+      <!-- Templates -->
+      <div class="panel" id="panel-templates">
+        <div class="card">
+          <div class="section-title">Upload client templates</div>
+          <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+            <div style="font-size:28px;margin-bottom:8px;opacity:0.5">📄</div>
+            <div style="font-size:13px;font-weight:600">Drop a template file here or click to browse</div>
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">Supports .docx, .pdf, .txt — max 10 MB</div>
+          </div>
+          <input type="file" id="file-input" accept=".docx,.pdf,.txt,.doc" multiple style="display:none"/>
+          <div id="uploaded-files-list"></div>
+        </div>
+        <div class="card">
+          <div class="section-title">Built-in templates</div>
+          <div class="history-item"><div class="history-dot" style="background:#3B82F6"></div><div><div style="font-size:13px;font-weight:600">Informed Consent Form — Standard</div><div style="font-size:11.5px;color:var(--text-muted)">FDA 21 CFR 50 · Updated Jan 2025</div></div></div>
+          <div class="history-item"><div class="history-dot" style="background:#059669"></div><div><div style="font-size:13px;font-weight:600">SOP — Source Document Verification</div><div style="font-size:11.5px;color:var(--text-muted)">ICH E6(R3) · Updated Mar 2025</div></div></div>
+          <div class="history-item"><div class="history-dot" style="background:#D97706"></div><div><div style="font-size:13px;font-weight:600">Adverse Event Narrative — SAE</div><div style="font-size:11.5px;color:var(--text-muted)">MedWatch format · Updated Feb 2025</div></div></div>
+          <div class="history-item"><div class="history-dot" style="background:#DB2777"></div><div><div style="font-size:13px;font-weight:600">Protocol Synopsis — Oncology</div><div style="font-size:11.5px;color:var(--text-muted)">Phase I/II · Updated Dec 2024</div></div></div>
+          <div class="history-item"><div class="history-dot" style="background:#7C3AED"></div><div><div style="font-size:13px;font-weight:600">Site Initiation Visit Checklist</div><div style="font-size:11.5px;color:var(--text-muted)">GCP-aligned · Updated Nov 2024</div></div></div>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div class="panel" id="panel-history">
+        <div class="card">
+          <div class="section-title">Recent documents</div>
+          <div id="history-list"><div style="color:var(--text-muted);font-style:italic">Documents you generate will appear here.</div></div>
+        </div>
+      </div>
+
+      <!-- Dashboard -->
+      <div class="panel" id="panel-dashboard">
+        <div class="stat-row">
+          <div class="stat"><div class="stat-num" id="stat-docs">0</div><div class="stat-lbl">Docs generated</div></div>
+          <div class="stat"><div class="stat-num">5</div><div class="stat-lbl">Templates</div></div>
+          <div class="stat"><div class="stat-num">~85%</div><div class="stat-lbl">Time saved</div></div>
+        </div>
+        <div class="card">
+          <div class="section-title">Pricing tiers</div>
+          <div class="pricing-grid">
+            <div class="pricing-card"><div style="font-size:12px;font-weight:600;color:var(--text-sec);margin-bottom:6px">Freelance</div><div style="font-size:18px;font-weight:600;color:var(--accent-text)">$299/mo</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">50 docs · 1 user</div></div>
+            <div class="pricing-card featured"><div style="font-size:12px;font-weight:600;color:var(--accent-text);margin-bottom:6px">Site</div><div style="font-size:18px;font-weight:600;color:var(--accent-text)">$799/mo</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">Unlimited · 5 users</div></div>
+            <div class="pricing-card"><div style="font-size:12px;font-weight:600;color:var(--text-sec);margin-bottom:6px">CRO</div><div style="font-size:18px;font-weight:600;color:var(--accent-text)">Custom</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:4px">Enterprise · API</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="panel" id="panel-settings">
+        <div class="card">
+          <div class="section-title">Preferences</div>
+          <div class="setting-row"><div><div style="font-size:13px;font-weight:500">Include regulatory references</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Auto-cite ICH, FDA, and GCP guidelines</div></div><button class="toggle on" onclick="this.classList.toggle('on')"></button></div>
+          <div class="setting-row"><div><div style="font-size:13px;font-weight:500">Verbose output</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Generate longer, more detailed documents (~1000 words)</div></div><button class="toggle" onclick="this.classList.toggle('on')"></button></div>
+          <div class="setting-row"><div><div style="font-size:13px;font-weight:500">Auto-download Word</div><div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Automatically download .docx after generation</div></div><button class="toggle" onclick="this.classList.toggle('on')"></button></div>
+        </div>
+        <div class="card">
+          <div class="section-title">Account</div>
+          <div style="display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border-lt)">
+            <div style="width:36px;height:36px;border-radius:50%;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:var(--accent-text)">CL</div>
+            <div><div style="font-size:13px;font-weight:600">Clinical Labs Inc.</div><div style="font-size:11.5px;color:var(--text-muted)">Site plan · 3 of 5 seats used</div></div>
+          </div>
+          <div style="padding-top:14px;font-size:12.5px;color:var(--text-sec);line-height:1.65">ClinDoc AI v1.0 · Powered by Claude AI · All document generation is handled securely through our servers.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// CONFIGURATION — Change this URL to your deployed server
+// ══════════════════════════════════════════════════════════
+// Auto-detect: works on localhost AND when deployed
+const API_BASE = window.location.origin + '/api/generate';
+
+let selectedDocType = 'Informed Consent Form (ICF)';
+let docCount = 0;
+let historyItems = [];
+let uploadedTemplates = [];
+
+function showPanel(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  btn.classList.add('active');
+  const t = { generate:['Generate document','Fill in trial details and let AI draft your document'], templates:['Templates','Upload client templates and browse built-in docs'], history:['Document history','Your previously generated documents'], dashboard:['Dashboard','Usage stats and account overview'], settings:['Settings','Preferences and account details'] };
+  document.getElementById('panel-title').textContent = t[name][0];
+  document.getElementById('panel-sub').textContent = t[name][1];
+}
+
+function selectDoc(el) {
+  document.querySelectorAll('.doc-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedDocType = el.dataset.type;
+}
+
+async function callAPI(prompt) {
+  const res = await fetch(API_BASE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-sonnet-4-5-20250929', max_tokens: 1000, messages: [{ role: 'user', content: prompt }] })
+  });
+  if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || 'API error ' + res.status); }
+  const data = await res.json();
+  return data.content?.[0]?.text || 'No response received.';
+}
+
+async function generateDoc() {
+  const indication = document.getElementById('indication').value.trim();
+  if (!indication) { document.getElementById('indication').focus(); return; }
+  const trialName = document.getElementById('trial-name').value.trim();
+  const phase = document.getElementById('trial-phase').value;
+  const product = document.getElementById('product').value.trim();
+  const notes = document.getElementById('notes').value.trim();
+  const btn = document.getElementById('gen-btn');
+  const label = document.getElementById('btn-label');
+  const errBox = document.getElementById('error-msg');
+  btn.disabled = true;
+  label.innerHTML = '<span class="spinner"></span> Generating...';
+  errBox.style.display = 'none';
+
+  const prompt = `You are a clinical research document specialist with deep expertise in GCP, FDA regulations, and ICH guidelines. Generate a professional, regulatory-ready ${selectedDocType}.\n\nTrial details:\n- Document type: ${selectedDocType}\n- Trial name/ID: ${trialName||'Not specified'}\n- Phase: ${phase}\n- Indication: ${indication}\n- Investigational product: ${product||'Not specified'}\n- Additional notes: ${notes||'None'}\n\nGenerate a complete, professional ${selectedDocType} ready for regulatory review. Include all required sections with appropriate regulatory language, following ICH E6(R3) GCP guidelines. Use numbered sections and subsections. Be thorough but concise (~500 words).`;
+
+  try {
+    const text = await callAPI(prompt);
+    document.getElementById('output-title').textContent = selectedDocType;
+    document.getElementById('output-box').textContent = text;
+    document.getElementById('output-card').style.display = 'block';
+    document.getElementById('output-card').scrollIntoView({ behavior: 'smooth' });
+    docCount++;
+    document.getElementById('stat-docs').textContent = docCount;
+    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    historyItems.unshift({ type: selectedDocType, trial: trialName || indication, time: ts });
+    updateHistory();
+  } catch (e) {
+    errBox.className = 'error-box';
+    errBox.style.display = 'block';
+    errBox.textContent = 'Error: ' + e.message;
+  }
+  btn.disabled = false;
+  label.textContent = 'Generate document';
+}
+
+async function refineOutput() {
+  const outputBox = document.getElementById('output-box');
+  const text = outputBox.textContent;
+  if (!text) return;
+  const btn = document.getElementById('refine-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner spinner-dark" style="display:inline-block;vertical-align:middle;margin-right:4px"></span> Refining...';
+  try {
+    const refined = await callAPI(`You are a clinical research document specialist. Improve this draft by strengthening regulatory language, adding missing sections, improving clarity, and ensuring ICH E6(R3) GCP alignment. Return ONLY the improved document.\n\nDRAFT:\n${text}`);
+    outputBox.textContent = refined;
+  } catch (e) {
+    document.getElementById('error-msg').className = 'error-box';
+    document.getElementById('error-msg').style.display = 'block';
+    document.getElementById('error-msg').textContent = 'Refine error: ' + e.message;
+  }
+  btn.disabled = false;
+  btn.textContent = 'Refine';
+}
+
+function updateHistory() {
+  document.getElementById('history-list').innerHTML = historyItems.map(h => `<div class="history-item"><div class="history-dot" style="background:var(--accent)"></div><div><div style="font-size:13px;font-weight:600">${h.type}</div><div style="font-size:11.5px;color:var(--text-muted)">${h.trial} · ${h.time}</div></div></div>`).join('');
+}
+
+function copyOutput() {
+  const t = document.getElementById('output-box').textContent;
+  if (t) navigator.clipboard?.writeText(t).catch(() => {});
+}
+
+async function downloadWord() {
+  const text = document.getElementById('output-box').textContent;
+  if (!text) return;
+  const btn = document.getElementById('download-btn');
+  btn.disabled = true; btn.textContent = '...';
+  try {
+    const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, BorderStyle } = docx;
+    const lines = text.split('\n'), children = [];
+    children.push(new Paragraph({ children: [new TextRun({ text: document.getElementById('output-title').textContent || 'Document', bold: true, size: 36, font: 'Arial' })], spacing: { after: 200 }, alignment: AlignmentType.CENTER }));
+    children.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '2563EB', space: 1 } }, spacing: { after: 300 } }));
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) { children.push(new Paragraph({ spacing: { after: 100 } })); continue; }
+      if (t.match(/^\d+\.\d+\s+/)) children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: t, bold: true, size: 24, font: 'Arial' })], spacing: { before: 180, after: 120 } }));
+      else if (t.match(/^\d+\.\s+/)) children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: t, bold: true, size: 28, font: 'Arial' })], spacing: { before: 240, after: 160 } }));
+      else children.push(new Paragraph({ children: [new TextRun({ text: t, size: 22, font: 'Arial' })], spacing: { after: 80, line: 360 } }));
+    }
+    const doc = new Document({ sections: [{ properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } } }, children }] });
+    const blob = await Packer.toBlob(doc);
+    saveAs(blob, (document.getElementById('output-title').textContent || 'document').replace(/[^a-zA-Z0-9 ]/g, '').replace(/\s+/g, '_') + '.docx');
+  } catch (e) { console.error('DOCX error:', e); }
+  btn.disabled = false; btn.innerHTML = '↓ Word';
+}
+
+// ─── Template Upload ───
+const uploadZone = document.getElementById('upload-zone');
+const fileInput = document.getElementById('file-input');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', () => { handleFiles(fileInput.files); fileInput.value = ''; });
+
+function handleFiles(files) {
+  for (const file of files) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['docx','pdf','txt','doc'].includes(ext) || file.size > 10485760) continue;
+    const reader = new FileReader();
+    reader.onload = () => { uploadedTemplates.push({ id: Date.now()+'_'+Math.random().toString(36).slice(2,6), name: file.name, size: file.size, type: ext, uploadedAt: new Date() }); renderUploadedFiles(); };
+    reader.readAsDataURL(file);
+  }
+}
+function removeTemplate(id) { uploadedTemplates = uploadedTemplates.filter(t => t.id !== id); renderUploadedFiles(); }
+function fmtSize(b) { return b<1024?b+' B':b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB'; }
+function renderUploadedFiles() {
+  const list = document.getElementById('uploaded-files-list');
+  if (!uploadedTemplates.length) { list.innerHTML = ''; return; }
+  list.innerHTML = uploadedTemplates.map(t => `<div class="uploaded-file"><span style="font-size:16px">${{pdf:'📕',docx:'📘',doc:'📘',txt:'📄'}[t.type]||'📄'}</span><div style="flex:1;min-width:0"><div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.name}</div><div style="font-size:11px;color:var(--text-muted)">${fmtSize(t.size)} · Uploaded ${t.uploadedAt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div></div><button class="uploaded-file-remove" onclick="removeTemplate('${t.id}')">×</button></div>`).join('');
+}
+</script>
+</body>
+</html>
